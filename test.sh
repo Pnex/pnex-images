@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Builds every image, then runs it under the limits of a PNeX sandbox: no root, read-only
+# root filesystem, no capability. Usage: ./test.sh
+set -euo pipefail
+cd "$(dirname "$0")"
+
+limits=(--rm --user 65532:65532 --read-only --cap-drop ALL --security-opt no-new-privileges
+  --tmpfs /tmp:exec,mode=1777 --tmpfs /workspace:exec,uid=65532,gid=65532)
+box() { docker run "${limits[@]}" "$@"; }
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+for dir in tools/* environments/*; do
+  docker build -q -t "pnex-images/$(basename "$dir"):dev" "$dir" > /dev/null
+done
+
+echo "tools: static, on both architectures, and nothing else inside"
+for dir in tools/*; do
+  name=$(basename "$dir")
+  for arch in amd64 arm64; do
+    docker build -q --platform "linux/$arch" -t "pnex-images/$name:dev-$arch" "$dir" > /dev/null
+    id=$(docker create --platform "linux/$arch" "pnex-images/$name:dev-$arch")
+    docker cp -q "$id:/$name" - | tar -xO > "/tmp/pnex-images-$$"
+    programs=$(docker export "$id" | tar -tv | awk '$1 ~ /^-..x/ && $3 > 0 { print $NF }')
+    docker rm "$id" > /dev/null
+    info=$(file -b "/tmp/pnex-images-$$")
+    sum=$(sha256sum "/tmp/pnex-images-$$" | cut -d' ' -f1)
+    rm "/tmp/pnex-images-$$"
+    [[ $info == *static* ]] || fail "$name $arch is not static: $info"
+    case "$arch:$info" in amd64:*x86-64* | arm64:*aarch64*) ;; *) fail "$name $arch: $info" ;; esac
+    [ "$programs" = "$name" ] || fail "$name $arch holds other programs: $programs"
+    grep -q "$sum" "$dir/README.md" || fail "$dir/README.md lacks the digest of $arch: $sum"
+  done
+done
+
+echo "jq reads a value"
+[ "$(echo '{"a":[1,2]}' | box -i pnex-images/jq:dev '.a[1]')" = 2 ] || fail jq
+
+echo "rclone reads an encrypted backup, without a configuration file"
+store=$(docker volume create)
+trap 'docker volume rm "$store" > /dev/null' EXIT
+pass=$(box pnex-images/rclone:dev obscure a-test-password 2> /dev/null)
+crypt=(-e RCLONE_CONFIG_BACKUP_TYPE=crypt -e RCLONE_CONFIG_BACKUP_REMOTE=/store/daily
+  -e "RCLONE_CONFIG_BACKUP_PASSWORD=$pass")
+docker run --rm -v "$store:/store" --user 0 --entrypoint /bin/sh pnex-images/debug:dev -c 'chown 65532:65532 /store'
+echo content | box -i -v "$store:/store" "${crypt[@]}" pnex-images/rclone:dev rcat backup:dump.sql 2> /dev/null
+box -v "$store:/store:ro" "${crypt[@]}" pnex-images/rclone:dev lsjson backup: 2> /dev/null |
+  box -i pnex-images/jq:dev -e 'length == 1 and .[0].Path == "dump.sql" and .[0].Size == 8' > /dev/null || fail "rclone lsjson"
+[ "$(box -v "$store:/store:ro" "${crypt[@]}" pnex-images/rclone:dev cat backup:dump.sql 2> /dev/null)" = content ] || fail "rclone cat"
+docker run --rm -v "$store:/store:ro" --entrypoint /bin/sh pnex-images/debug:dev -c '! grep -rq content /store && ! ls /store/daily | grep -q dump' || fail "the store is not encrypted"
+
+echo "node: install and test a project"
+box -v "$PWD/tests/node:/src:ro" pnex-images/node:dev bash -ec 'cp /src/* . && npm install --silent && npm ci --silent && npm test' > /dev/null || fail node
+
+echo "python: install and test a project"
+box -v "$PWD/tests/python:/src:ro" pnex-images/python:dev bash -ec 'cp /src/* . && uv venv -q && uv pip install -q -r requirements.txt && .venv/bin/pytest -q' > /dev/null || fail python
+
+echo "debug: every tool starts"
+box pnex-images/debug:dev bash -ec 'curl -V; jq -V; openssl version; psql -V; git --version; rg -V; dig -v; valkey-cli -v; python3 -V
+  python3 -c "import json, sqlite3, ssl"' > /dev/null 2>&1 || fail debug
+
+echo "all images pass"
