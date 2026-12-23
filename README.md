@@ -6,6 +6,7 @@ Small images, ready to use with [PNeX](https://github.com/Pnex/pnex-rs). Nothing
 |---|---|---|
 | Tool: one static program, no shell | `rclone` | rclone 1.76.1 |
 | | `jq` | jq 1.8.2 |
+| | `ffprobe` | ffprobe 9.1, headers only |
 | Environment: for the sandbox of an agent | `node` | Node.js 26, npm |
 | | `python` | Python 3.13, uv |
 | | `debug` | bash, curl, dig, git, jq, openssl, psql 18, Python 3.13, ripgrep, valkey-cli |
@@ -28,7 +29,8 @@ and `/tmp`.
 
 ## Rules
 
-- A tool comes from its publisher, with its checksum in the Dockerfile. Its image holds nothing else
+- A tool comes from its publisher, with its checksum in the Dockerfile. When the publisher gives
+  only a source, it is built here from that signed source. Its image holds nothing else
   but its licence and, when it needs them, root certificates.
 - An environment installs Wolfi packages on a base pinned by digest. Its packages move at each build:
   the digest of the published image is the only pin.

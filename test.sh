@@ -35,6 +35,9 @@ done
 echo "jq reads a value"
 [ "$(echo '{"a":[1,2]}' | box -i pnex-images/jq:dev '.a[1]')" = 2 ] || fail jq
 
+echo "ffprobe knows no local file and no other protocol"
+[ "$(box pnex-images/ffprobe:dev -v quiet -protocols | xargs)" = "Supported file protocols: Input: http tcp Output: http tcp" ] || fail "ffprobe protocols"
+
 echo "rclone reads an encrypted backup, without a configuration file"
 store=$(docker volume create)
 trap 'docker volume rm "$store" > /dev/null' EXIT
