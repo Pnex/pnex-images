@@ -39,6 +39,13 @@ echo "jq reads a value"
 echo "ffprobe knows no local file and no other protocol"
 [ "$(box pnex-images/ffprobe:dev -v quiet -protocols | xargs)" = "Supported file protocols: Input: http tcp Output: http tcp" ] || fail "ffprobe protocols"
 
+echo "each other tool starts"
+for command in "crane version" "grpcurl -version" "helm version" "kubectl version --client" "restic version" "yq --version"; do
+  read -r name args <<< "$command"
+  # shellcheck disable=SC2086 # the arguments are words
+  box "pnex-images/$name:dev" $args > /dev/null 2>&1 || fail "$command"
+done
+
 echo "rclone reads an encrypted backup, without a configuration file"
 store=$(docker volume create)
 trap 'docker volume rm "$store" > /dev/null' EXIT
@@ -58,8 +65,9 @@ box -v "$PWD/tests/node:/src:ro" pnex-images/node:dev bash -ec 'cp /src/* . && n
 echo "python: install and test a project"
 box -v "$PWD/tests/python:/src:ro" pnex-images/python:dev bash -ec 'cp /src/* . && uv venv -q && uv pip install -q -r requirements.txt && .venv/bin/pytest -q' > /dev/null || fail python
 
-echo "debug: every tool starts"
-box pnex-images/debug:dev bash -ec 'curl -V; jq -V; openssl version; psql -V; git --version; rg -V; dig -v; valkey-cli -v; python3 -V
-  python3 -c "import json, sqlite3, ssl"' > /dev/null 2>&1 || fail debug
+echo "debug: every tool of its README is there"
+grep '^| ' environments/debug/README.md | grep -o '`[^`]*`' | tr -d '`' | sort -u |
+  box -i pnex-images/debug:dev bash -c 'while read -r tool; do command -v "$tool" > /dev/null || { echo "absent: $tool"; exit 1; }; done
+  aria2c --version > /dev/null && python3 -c "import json, sqlite3, ssl"' || fail debug
 
 echo "all images pass"

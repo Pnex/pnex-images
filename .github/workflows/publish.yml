@@ -1,4 +1,4 @@
-# Publishes one tool on Docker Hub, started by a person: a published image runs next to
+# Publishes one image on Docker Hub, started by a person: a published image runs next to
 # private data. No action of a third party here, only the ones of GitHub.
 #
 # Secrets: DOCKER_USERNAME and DOCKER_TOKEN (Docker Hub, read and write on `shanisma`).
@@ -7,13 +7,25 @@ name: Publish
 on:
   workflow_dispatch:
     inputs:
-      tool:
-        description: Tool to publish
+      image:
+        description: Image to publish
         type: choice
-        options: [ffprobe, jq, rclone]
+        options:
+          - tools/crane
+          - tools/ffprobe
+          - tools/grpcurl
+          - tools/helm
+          - tools/jq
+          - tools/kubectl
+          - tools/rclone
+          - tools/restic
+          - tools/yq
+          - environments/debug
+          - environments/node
+          - environments/python
         required: true
       version:
-        description: Version of the program, such as 9.1. A published version never changes.
+        description: Version of the tool, such as 9.1, or date of the environment, such as 2026.12.24. It never changes once published.
         required: true
 
 permissions:
@@ -35,16 +47,20 @@ jobs:
       # Keyless signature: GitHub vouches for this workflow.
       id-token: write
     env:
-      TOOL: ${{ inputs.tool }}
+      DIR: ${{ inputs.image }}
       VERSION: ${{ inputs.version }}
-      IMAGE: docker.io/shanisma/pnex-tool-${{ inputs.tool }}
       COSIGN_VERSION: v3.1.6
       COSIGN_SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
     steps:
       - uses: actions/checkout@v5
-      - name: The version is the one of the README, and is new
+      - name: The version is the one of the README, or today, and is new
         run: |
-          grep -qxF "# $TOOL $VERSION" "tools/$TOOL/README.md"
+          NAME=${DIR#*/}
+          case "$DIR" in
+            tools/*) IMAGE=docker.io/shanisma/pnex-tool-$NAME; grep -qxF "# $NAME $VERSION" "$DIR/README.md" ;;
+            environments/*) IMAGE=docker.io/shanisma/pnex-env-$NAME; [ "$VERSION" = "$(date -u +%Y.%m.%d)" ] ;;
+          esac
+          printf 'NAME=%s\nIMAGE=%s\n' "$NAME" "$IMAGE" >> "$GITHUB_ENV"
           if docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
             echo "$IMAGE:$VERSION is published already" >&2
             exit 1
@@ -61,19 +77,23 @@ jobs:
         run: |
           : "${DOCKER_TOKEN:?missing in the secrets of the repository}"
           echo "$DOCKER_TOKEN" | docker login --username "$DOCKER_USERNAME" --password-stdin
+      - name: Emulator, for the packages of an environment
+        if: startsWith(inputs.image, 'environments/')
+        run: sudo apt-get update -q && sudo apt-get install -yq qemu-user-static binfmt-support
       - name: Build, push and sign
         run: |
           docker buildx create --use > /dev/null
           docker buildx build --platform linux/amd64,linux/arm64 --provenance=mode=max --sbom=true \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --tag "$IMAGE:$VERSION" --metadata-file meta.json --push "tools/$TOOL"
+            --tag "$IMAGE:$VERSION" --metadata-file meta.json --push "$DIR"
           digest=$(jq -re '."containerimage.digest"' meta.json)
           cosign sign --yes "$IMAGE@$digest"
           echo "\`$IMAGE:$VERSION@$digest\`" >> "$GITHUB_STEP_SUMMARY"
       - name: The published programs are the ones of the README
+        if: startsWith(inputs.image, 'tools/')
         run: |
           for arch in amd64 arm64; do
             id=$(docker create --pull always --platform "linux/$arch" "$IMAGE:$VERSION")
-            docker cp -q "$id:/$TOOL" - | tar -xO | sha256sum | cut -d' ' -f1 > sum
-            grep -qF "$(cat sum)" "tools/$TOOL/README.md"
+            docker cp -q "$id:/$NAME" - | tar -xO | sha256sum | cut -d' ' -f1 > sum
+            grep -qF "$(cat sum)" "$DIR/README.md"
           done
