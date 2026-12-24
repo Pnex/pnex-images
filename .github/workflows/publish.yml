@@ -1,0 +1,79 @@
+# Publishes one tool on Docker Hub, started by a person: a published image runs next to
+# private data. No action of a third party here, only the ones of GitHub.
+#
+# Secrets: DOCKER_USERNAME and DOCKER_TOKEN (Docker Hub, read and write on `shanisma`).
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      tool:
+        description: Tool to publish
+        type: choice
+        options: [ffprobe, jq, rclone]
+        required: true
+      version:
+        description: Version of the program, such as 9.1. A published version never changes.
+        required: true
+
+permissions:
+  contents: read
+
+concurrency: publish
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Keyless signature: GitHub vouches for this workflow.
+      id-token: write
+    env:
+      TOOL: ${{ inputs.tool }}
+      VERSION: ${{ inputs.version }}
+      IMAGE: docker.io/shanisma/pnex-tool-${{ inputs.tool }}
+      COSIGN_VERSION: v3.1.6
+      COSIGN_SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+    steps:
+      - uses: actions/checkout@v5
+      - name: The version is the one of the README, and is new
+        run: |
+          grep -qxF "# $TOOL $VERSION" "tools/$TOOL/README.md"
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
+            echo "$IMAGE:$VERSION is published already" >&2
+            exit 1
+          fi
+      - name: cosign
+        run: |
+          curl -fsSL -o cosign "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-amd64"
+          echo "$COSIGN_SHA256  cosign" | sha256sum -c -
+          sudo install -m 0755 cosign /usr/local/bin/cosign
+      - name: Docker Hub
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
+        run: |
+          : "${DOCKER_TOKEN:?missing in the secrets of the repository}"
+          echo "$DOCKER_TOKEN" | docker login --username "$DOCKER_USERNAME" --password-stdin
+      - name: Build, push and sign
+        run: |
+          docker buildx create --use > /dev/null
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=mode=max --sbom=true \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --tag "$IMAGE:$VERSION" --metadata-file meta.json --push "tools/$TOOL"
+          digest=$(jq -re '."containerimage.digest"' meta.json)
+          cosign sign --yes "$IMAGE@$digest"
+          echo "\`$IMAGE:$VERSION@$digest\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: The published programs are the ones of the README
+        run: |
+          for arch in amd64 arm64; do
+            id=$(docker create --pull always --platform "linux/$arch" "$IMAGE:$VERSION")
+            docker cp -q "$id:/$TOOL" - | tar -xO | sha256sum | cut -d' ' -f1 > sum
+            grep -qF "$(cat sum)" "tools/$TOOL/README.md"
+          done
