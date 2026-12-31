@@ -45,13 +45,14 @@ without an API. A person uses it from PNeX through a VNC view.
 
 | Station | Holds |
 |---|---|
-| [`firefox`](stations/firefox) | Firefox, the PNeX extension from `/opt/pnex/extension.xpi`, a PNeX home page |
+| [`firefox`](stations/firefox) | Firefox ESR, the PNeX extension from `/opt/pnex/extension.xpi`, a PNeX home page |
 
 A station serves its screen by VNC on the Unix socket `PNEX_VNC_SOCKET` (`/tmp/vnc.sock`), with no
 TCP port and no password: only the relay of the same pod reaches it. Its profile is in `/profile`,
 on a volume, so the account stays signed in after a restart. It needs `/dev/shm` of 512 MiB.
 
-This Firefox requires a signed extension: the PNeX extension must be signed before it installs.
+The station runs Firefox ESR from Mozilla, pinned by checksum, so the PNeX extension installs
+unsigned. Its licences and sources are in `/usr/share/licenses/pnex-station/NOTICE`.
 
 ## Use
 

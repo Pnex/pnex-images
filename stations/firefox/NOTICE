@@ -1,0 +1,10 @@
+This image bundles third-party programs, unmodified, as separate programs.
+PNeX code does not link to any of them.
+
+- Firefox ESR, Mozilla Public License 2.0. Source: https://archive.mozilla.org/pub/firefox/releases/
+- x11vnc, GPL-2.0-or-later. Source: https://github.com/LibVNC/x11vnc
+- Openbox, GPL-2.0-or-later. Source: https://github.com/Mikachu/openbox
+- Xvfb (X.Org server), MIT/X11. Source: https://gitlab.freedesktop.org/xorg/xserver
+- feh, MIT-feh. Source: https://github.com/derf/feh
+- Wolfi packages: each licence is in /usr/share/licenses or in the apk metadata.
+  Source: https://github.com/wolfi-dev/os

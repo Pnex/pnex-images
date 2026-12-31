@@ -81,7 +81,7 @@ banner=$(docker run --rm -v "$screen:/tmp" --user 65532:65532 pnex-images/python
   'import socket; s = socket.socket(socket.AF_UNIX); s.connect("/tmp/vnc.sock"); print(s.recv(12).decode().strip())')
 docker rm -f "$station" > /dev/null
 docker volume rm "$screen" > /dev/null
-for program in Xvfb openbox x11vnc firefox; do grep -qx "$program" <<< "$running" || fail "station: $program is not running"; done
+for program in Xvfb openbox x11vnc firefox-bin; do grep -qx "$program" <<< "$running" || fail "station: $program is not running"; done
 [ "$banner" = "RFB 003.008" ] || fail "station: VNC answers $banner"
 
 echo "all images pass"

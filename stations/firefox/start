@@ -20,4 +20,7 @@ feh --no-fehbg --bg-center /usr/share/pnex/logo.png
 x11vnc -display :1 -unixsock "$socket" -rfbport 0 -forever -nopw -quiet &
 
 mkdir -p "$HOME/firefox"
-exec firefox --profile "$HOME/firefox"
+# Rewritten at each start: Firefox ESR reads this pref from the profile only, and it lets the
+# unsigned PNeX extension install by policy.
+echo 'user_pref("xpinstall.signatures.required", false);' > "$HOME/firefox/user.js"
+exec /opt/firefox/firefox --profile "$HOME/firefox"

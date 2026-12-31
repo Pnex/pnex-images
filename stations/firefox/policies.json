@@ -23,6 +23,7 @@
       "SponsoredTopSites": false,
       "SponsoredPocket": false,
       "Locked": true
-    }
+    },
+    "SkipTermsOfUse": true
   }
 }
