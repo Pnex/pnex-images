@@ -9,7 +9,7 @@ limits=(--rm --user 65532:65532 --read-only --cap-drop ALL --security-opt no-new
 box() { docker run "${limits[@]}" "$@"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-for dir in tools/* environments/*; do
+for dir in tools/* environments/* stations/*; do
   docker build -q -t "pnex-images/$(basename "$dir"):dev" "$dir" > /dev/null
 done
 
@@ -69,5 +69,19 @@ echo "debug: every tool of its README is there"
 grep '^| ' environments/debug/README.md | grep -o '`[^`]*`' | tr -d '`' | sort -u |
   box -i pnex-images/debug:dev bash -c 'while read -r tool; do command -v "$tool" > /dev/null || { echo "absent: $tool"; exit 1; }; done
   aria2c --version > /dev/null && python3 -c "import json, sqlite3, ssl"' || fail debug
+
+echo "station firefox: Firefox runs and the screen answers on the VNC socket"
+screen=$(docker volume create)
+docker run --rm -v "$screen:/tmp" --user 0 --entrypoint /bin/sh pnex-images/debug:dev -c 'chmod 1777 /tmp'
+station=$(docker run -d --user 65532:65532 --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --shm-size 512m -v "$screen:/tmp" --tmpfs /profile:uid=65532,gid=65532 pnex-images/firefox:dev)
+sleep 20
+running=$(docker exec "$station" ps -o comm=)
+banner=$(docker run --rm -v "$screen:/tmp" --user 65532:65532 pnex-images/python:dev python3 -c \
+  'import socket; s = socket.socket(socket.AF_UNIX); s.connect("/tmp/vnc.sock"); print(s.recv(12).decode().strip())')
+docker rm -f "$station" > /dev/null
+docker volume rm "$screen" > /dev/null
+for program in Xvfb openbox x11vnc firefox; do grep -qx "$program" <<< "$running" || fail "station: $program is not running"; done
+[ "$banner" = "RFB 003.008" ] || fail "station: VNC answers $banner"
 
 echo "all images pass"

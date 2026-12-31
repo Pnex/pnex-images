@@ -1,0 +1,23 @@
+#!/bin/sh
+# Starts the screen, the window manager, the VNC server and Firefox. When Firefox stops, the
+# container stops: the pod restarts it, with the same profile.
+set -eu
+socket=${PNEX_VNC_SOCKET:-/tmp/vnc.sock}
+export DISPLAY=:1
+
+Xvfb :1 -screen 0 "${PNEX_SCREEN:-1280x800x24}" -nolisten tcp &
+i=0
+until [ -S /tmp/.X11-unix/X1 ]; do
+  i=$((i + 1))
+  [ "$i" -le 100 ] || { echo "the screen did not start" >&2; exit 1; }
+  sleep 0.1
+done
+
+openbox &
+# The PNeX logo, centred on a black background, is what the view shows behind the windows.
+feh --no-fehbg --bg-center /usr/share/pnex/logo.png
+# No TCP port and no password: only the relay of the same pod reaches the Unix socket.
+x11vnc -display :1 -unixsock "$socket" -rfbport 0 -forever -nopw -quiet &
+
+mkdir -p "$HOME/firefox"
+exec firefox --profile "$HOME/firefox"

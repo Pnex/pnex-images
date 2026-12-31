@@ -1,0 +1,28 @@
+{
+  "policies": {
+    "DisableAppUpdate": true,
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DontCheckDefaultBrowser": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "ExtensionSettings": {
+      "browser-agent@pnex.io": {
+        "installation_mode": "force_installed",
+        "install_url": "file:///opt/pnex/extension.xpi"
+      }
+    },
+    "Homepage": {
+      "URL": "file:///usr/share/pnex/home.html",
+      "StartPage": "homepage",
+      "Locked": true
+    },
+    "NewTabPage": false,
+    "FirefoxHome": {
+      "SponsoredTopSites": false,
+      "SponsoredPocket": false,
+      "Locked": true
+    }
+  }
+}

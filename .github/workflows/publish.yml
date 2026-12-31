@@ -23,6 +23,7 @@ on:
           - environments/debug
           - environments/node
           - environments/python
+          - stations/firefox
         required: true
       version:
         description: Version of the tool, such as 9.1, or date of the environment, such as 2026.12.24. It never changes once published.
@@ -59,6 +60,7 @@ jobs:
           case "$DIR" in
             tools/*) IMAGE=docker.io/shanisma/pnex-tool-$NAME; grep -qxF "# $NAME $VERSION" "$DIR/README.md" ;;
             environments/*) IMAGE=docker.io/shanisma/pnex-env-$NAME; [ "$VERSION" = "$(date -u +%Y.%m.%d)" ] ;;
+            stations/*) IMAGE=docker.io/shanisma/pnex-station-$NAME; [ "$VERSION" = "$(date -u +%Y.%m.%d)" ] ;;
           esac
           printf 'NAME=%s\nIMAGE=%s\n' "$NAME" "$IMAGE" >> "$GITHUB_ENV"
           if docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
@@ -77,8 +79,8 @@ jobs:
         run: |
           : "${DOCKER_TOKEN:?missing in the secrets of the repository}"
           echo "$DOCKER_TOKEN" | docker login --username "$DOCKER_USERNAME" --password-stdin
-      - name: Emulator, for the packages of an environment
-        if: startsWith(inputs.image, 'environments/')
+      - name: Emulator, for the packages of an environment or a station
+        if: startsWith(inputs.image, 'environments/') || startsWith(inputs.image, 'stations/')
         run: sudo apt-get update -q && sudo apt-get install -yq qemu-user-static binfmt-support
       - name: Build, push and sign
         run: |

@@ -1,10 +1,10 @@
 # pnex-images
 
 Images ready to use with [PNeX](https://github.com/Pnex/pnex-rs): the tools of its outposts,
-and the environments of its coding agents.
+the environments of its coding agents, and its stations.
 
 On Docker Hub, a tool is `shanisma/pnex-tool-<name>` and an environment is
-`shanisma/pnex-env-<name>`. The [published versions](https://hub.docker.com/u/shanisma) are there:
+`shanisma/pnex-env-<name>`, and a station is `shanisma/pnex-station-<flavor>`. The [published versions](https://hub.docker.com/u/shanisma) are there:
 an image of this repository is published only when someone asks for it.
 
 ## Which image
@@ -39,6 +39,19 @@ docker run --rm -it -v "$PWD:/workspace" docker.io/shanisma/pnex-env-debug:<vers
 
 `node` and `python` also hold bash, curl, git, jq and ripgrep. They have no C compiler: a package
 without a prebuilt binary needs an image of your own, with one of these as its base.
+
+**For a station, take its flavor.** A station is a permanent pod that runs a graphic application
+without an API. A person uses it from PNeX through a VNC view.
+
+| Station | Holds |
+|---|---|
+| [`firefox`](stations/firefox) | Firefox, the PNeX extension from `/opt/pnex/extension.xpi`, a PNeX home page |
+
+A station serves its screen by VNC on the Unix socket `PNEX_VNC_SOCKET` (`/tmp/vnc.sock`), with no
+TCP port and no password: only the relay of the same pod reaches it. Its profile is in `/profile`,
+on a volume, so the account stays signed in after a restart. It needs `/dev/shm` of 512 MiB.
+
+This Firefox requires a signed extension: the PNeX extension must be signed before it installs.
 
 ## Use
 
